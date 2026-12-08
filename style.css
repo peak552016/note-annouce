@@ -109,3 +109,19 @@ dialog input[type=color] { padding: 2px; height: 36px; width: 60px; }
   .cal-day { min-height: 64px; }
   .chip { font-size: .6rem; }
 }
+
+/* ---------- reminders ---------- */
+.remind-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .9rem; color: var(--muted); }
+.remind-fields { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.remind-fields label { display: flex; align-items: center; gap: 8px; }
+.remind-fields input[type=datetime-local] { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; color-scheme: dark; }
+.remind-fields .chk input { width: 16px; height: 16px; accent-color: var(--accent); }
+.remind-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .75rem; padding: 2px 8px; border-radius: 999px; margin: 6px 0 0 6px; background: #2a3550; color: #b9cbff; }
+.remind-badge.due { background: #5a2320; color: #ffb4ae; }
+.remind-badge.done { background: #1f3a2c; color: #9fe0bb; text-decoration: line-through; }
+.chip.remind { background: transparent !important; border: 1px dashed #f5a524; color: #f5c46a; }
+.chip.remind.done { opacity: .5; text-decoration: line-through; }
+.toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 340px; }
+.toast { background: var(--panel2); border: 1px solid #f5a524; border-left-width: 4px; border-radius: 10px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); cursor: pointer; }
+.toast .tt { font-weight: 700; margin-bottom: 2px; }
+.toast .actions { display: flex; gap: 6px; margin-top: 8px; }

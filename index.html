@@ -22,6 +22,7 @@
       <nav class="nav-group">
         <button class="nav-item" data-view="all">🗂️ โน้ตทั้งหมด <span class="count" id="countAll"></span></button>
         <button class="nav-item" data-view="today">📅 วันนี้ <span class="count" id="countToday"></span></button>
+        <button class="nav-item" data-view="reminders">⏰ การเตือน <span class="count" id="countRemind"></span></button>
         <button class="nav-item" data-view="calendar">🗓️ ปฏิทิน</button>
       </nav>
 
@@ -59,6 +60,16 @@
           <label>วันที่ <input type="date" id="noteDate" required></label>
           <label>โปรเจกต์ <select id="noteProject"></select></label>
         </div>
+        <div class="remind-row">
+          <button type="button" id="addRemindBtn" class="ghost small">⏰ ตั้งเตือน</button>
+          <div id="remindFields" class="remind-fields hidden">
+            <label>⏰ เตือนวันที่ <input type="datetime-local" id="noteRemind"></label>
+            <label class="chk"><input type="checkbox" id="remindDone"> ทำแล้ว</label>
+            <button type="button" id="icsBtn" class="ghost small" title="ดาวน์โหลดไฟล์ .ics เพื่อเพิ่มลงปฏิทินของเครื่อง (Outlook / Windows Calendar / iPhone)">📆 เพิ่มลงปฏิทินเครื่อง</button>
+            <button type="button" id="clearRemindBtn" class="ghost small">ยกเลิกเตือน</button>
+          </div>
+          <span id="notifyHint" class="muted"></span>
+        </div>
         <textarea id="noteBody" placeholder="วันนี้ทำอะไรไปบ้าง..."></textarea>
         <div class="editor-foot">
           <span id="saveState" class="muted"></span>
@@ -94,6 +105,8 @@
       </div>
     </form>
   </dialog>
+
+  <div id="toasts" class="toasts"></div>
 
   <script src="app.js"></script>
   <script>

@@ -19,6 +19,14 @@
     const dow = new Date(y, m - 1, d).getDay();
     return `วัน${['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'][dow]}ที่ ${d} ${TH_MONTHS[m - 1]} ${y + 543}`;
   };
+  // reminder helpers: note.remind = { at: 'YYYY-MM-DDTHH:MM' (local time), done: bool, notified: bool }
+  const nowLocal = () => { const d = new Date(); return `${toISO(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const isDue = (n) => n.remind && !n.remind.done && n.remind.at <= nowLocal();
+  const fmtRemind = (at) => {
+    const [date, time] = at.split('T');
+    const [y, m, d] = date.split('-').map(Number);
+    return `${d} ${TH_MONTHS[m - 1].slice(0, 3)}${y === new Date().getFullYear() ? '' : ` ${y + 543}`} ${time} น.`;
+  };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- data ----------
@@ -63,6 +71,9 @@
     const today = todayISO();
     $('countAll').textContent = db.notes.length || '';
     $('countToday').textContent = db.notes.filter((n) => n.date === today).length || '';
+    const pending = db.notes.filter((n) => n.remind && !n.remind.done);
+    const due = pending.filter(isDue).length;
+    $('countRemind').textContent = due ? `🔴 ${due}` : (pending.length || '');
     document.querySelectorAll('.nav-item[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === state.view);
     });
@@ -82,15 +93,31 @@
     const q = state.query.trim().toLowerCase();
     return db.notes.filter((n) => {
       if (state.view === 'today' && n.date !== todayISO()) return false;
+      if (state.view === 'reminders' && !n.remind) return false;
       if (state.view === 'project' && n.projectId !== state.projectId) return false;
       if (state.date && n.date !== state.date) return false;
       if (q && !(`${n.title}\n${n.body}\n${projectName(n.projectId)}`.toLowerCase().includes(q))) return false;
       return true;
-    }).sort((a, b) => (b.date.localeCompare(a.date)) || (b.updatedAt - a.updatedAt));
+    }).sort(state.view === 'reminders'
+      ? (a, b) => (a.remind.done - b.remind.done) || a.remind.at.localeCompare(b.remind.at)
+      : (a, b) => (b.date.localeCompare(a.date)) || (b.updatedAt - a.updatedAt));
+  }
+
+  // group header for a note in the list
+  function groupOf(n) {
+    if (state.view !== 'reminders') return fmtDate(n.date);
+    if (n.remind.done) return 'ทำแล้ว';
+    return isDue(n) ? 'ถึงกำหนด / เลยกำหนด' : 'กำลังจะถึง';
+  }
+
+  function remindBadge(n) {
+    if (!n.remind) return '';
+    const cls = n.remind.done ? 'done' : isDue(n) ? 'due' : '';
+    return `<span class="remind-badge ${cls}">⏰ ${esc(fmtRemind(n.remind.at))}</span>`;
   }
 
   function renderList() {
-    let title = { all: 'โน้ตทั้งหมด', today: 'วันนี้' }[state.view] || '';
+    let title = { all: 'โน้ตทั้งหมด', today: 'วันนี้', reminders: '⏰ การเตือน' }[state.view] || '';
     if (state.view === 'project') {
       const p = projectById(state.projectId);
       title = `<span class="dot" style="background:${esc(p?.color || '#555')}"></span>${esc(p?.name || '')}`;
@@ -100,21 +127,22 @@
 
     const notes = filteredNotes();
     if (!notes.length) {
-      $('noteList').innerHTML = `<div class="empty-list">ยังไม่มีโน้ต</div>`;
+      $('noteList').innerHTML = `<div class="empty-list">${state.view === 'reminders' ? 'ยังไม่มีการเตือน<br>เปิดโน้ตแล้วกด ⏰ ตั้งเตือน' : 'ยังไม่มีโน้ต'}</div>`;
       return;
     }
     let html = '';
     let lastDate = null;
     for (const n of notes) {
-      if (n.date !== lastDate) {
-        html += `<div class="date-header">${esc(fmtDate(n.date))}</div>`;
-        lastDate = n.date;
+      const group = groupOf(n);
+      if (group !== lastDate) {
+        html += `<div class="date-header">${esc(group)}</div>`;
+        lastDate = group;
       }
       const preview = n.body.split('\n').find((l) => l.trim()) || '';
       html += `<div class="note-item${n.id === state.selectedId ? ' active' : ''}" data-note="${n.id}">
         <div class="t">${esc(n.title || 'ไม่มีหัวข้อ')}</div>
         <div class="p">${esc(preview)}</div>
-        <span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>
+        <span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}
       </div>`;
     }
     $('noteList').innerHTML = html;
@@ -137,6 +165,20 @@
       $('saveState').textContent = lastEdited(note);
     }
     $('noteProject').value = note.projectId || NONE;
+    renderRemindFields(note);
+  }
+
+  function renderRemindFields(note) {
+    const has = !!note.remind;
+    $('addRemindBtn').classList.toggle('hidden', has);
+    $('remindFields').classList.toggle('hidden', !has);
+    if (has) {
+      if (document.activeElement !== $('noteRemind')) $('noteRemind').value = note.remind.at;
+      $('remindDone').checked = !!note.remind.done;
+    }
+    $('notifyHint').textContent = has && notifyState() !== 'granted'
+      ? (notifyState() === 'denied' ? '🔕 การแจ้งเตือนถูกปิดในเบราว์เซอร์ จะเห็นแค่ในแอป' : '')
+      : '';
   }
 
   const lastEdited = (n) => `แก้ไขล่าสุด ${new Date(n.updatedAt).toLocaleString('th-TH')}`;
@@ -148,6 +190,8 @@
 
     const byDate = {};
     for (const n of db.notes) (byDate[n.date] ||= []).push(n);
+    const remindByDate = {};
+    for (const n of db.notes) if (n.remind) (remindByDate[n.remind.at.slice(0, 10)] ||= []).push(n);
 
     const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
     const today = todayISO();
@@ -163,9 +207,13 @@
         const c = notes.filter((n) => (n.projectId || NONE) === pid).length;
         return `<div class="chip" style="background:${esc(projectColor(pid))}">${esc(projectName(pid))}${c > 1 ? ` ×${c}` : ''}</div>`;
       }).join('') + (projects.length > 3 ? `<div class="muted">+${projects.length - 3}</div>` : '');
+      const reminds = (remindByDate[iso] || []).sort((a, b) => a.remind.at.localeCompare(b.remind.at));
+      const remindChips = reminds.slice(0, 2).map((n) =>
+        `<div class="chip remind${n.remind.done ? ' done' : ''}" data-note="${n.id}" title="${esc(n.title)}">⏰ ${esc(n.remind.at.slice(11))} ${esc(n.title || 'ไม่มีหัวข้อ')}</div>`).join('') +
+        (reminds.length > 2 ? `<div class="muted">⏰ +${reminds.length - 2}</div>` : '');
       const cls = ['cal-day', d.getMonth() !== m ? 'other' : '', iso === today ? 'today' : ''].join(' ');
       html += `<div class="${cls}" data-date="${iso}">
-        <div class="num">${d.getDate()}${notes.length ? `<span class="n">${notes.length} โน้ต</span>` : ''}</div>${chips}</div>`;
+        <div class="num">${d.getDate()}${notes.length ? `<span class="n">${notes.length} โน้ต</span>` : ''}</div>${remindChips}${chips}</div>`;
     }
     $('calGrid').innerHTML = html;
 
@@ -285,6 +333,8 @@
   $('nextMonth').onclick = () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); renderCalendar(); };
   $('thisMonth').onclick = () => { const t = new Date(); state.month = new Date(t.getFullYear(), t.getMonth(), 1); renderCalendar(); };
   $('calGrid').onclick = (e) => {
+    const chip = e.target.closest('[data-note]');
+    if (chip) { openNote(chip.dataset.note); return; }
     const day = e.target.closest('[data-date]');
     if (!day) return;
     const iso = day.dataset.date;
@@ -322,10 +372,123 @@
     }
   };
 
+  // ---------- reminders ----------
+  function openNote(id) {
+    if (!db.notes.some((n) => n.id === id)) return;
+    state.view = 'reminders'; state.projectId = null; state.date = null; state.query = ''; $('search').value = '';
+    state.selectedId = id;
+    render();
+  }
+
+  const notifyState = () => ('Notification' in window ? Notification.permission : 'unsupported');
+  async function askNotifyPermission() {
+    if (notifyState() === 'default') { try { await Notification.requestPermission(); } catch (_) { /* ignore */ } }
+  }
+
+  $('addRemindBtn').onclick = () => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    if (!note) return;
+    // default: 09:00 on the note's date, or one hour from now if that's already past
+    let at = `${note.date}T09:00`;
+    if (at <= nowLocal()) { const d = new Date(Date.now() + 3600e3); at = `${toISO(d)}T${pad(d.getHours())}:00`; }
+    updateCurrent({ remind: { at, done: false, notified: false } });
+    renderEditor();
+    askNotifyPermission().then(() => renderEditor());
+    $('noteRemind').focus();
+  };
+  $('noteRemind').onchange = (e) => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    if (!e.target.value || note?.remind?.at === e.target.value) return;
+    updateCurrent({ remind: { at: e.target.value, done: false, notified: false } });
+    renderEditor();
+    checkReminders();
+  };
+  $('remindDone').onchange = (e) => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    if (note?.remind) { updateCurrent({ remind: { ...note.remind, done: e.target.checked } }); renderEditor(); }
+  };
+  $('clearRemindBtn').onclick = () => { updateCurrent({ remind: null }); renderEditor(); };
+
+  // .ics file so the OS calendar (Outlook / Windows Calendar / iPhone) can remind even when this app is closed
+  $('icsBtn').onclick = () => {
+    const n = db.notes.find((x) => x.id === state.selectedId);
+    if (!n?.remind) return;
+    const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const start = new Date(n.remind.at);
+    const end = new Date(start.getTime() + 30 * 60e3);
+    const icsText = (t) => String(t).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => '\\' + c);
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Daily Notes//TH', 'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT', `UID:${n.id}@daily-notes`, `DTSTAMP:${stamp(new Date())}`,
+      `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
+      `SUMMARY:${icsText(n.title || 'Daily Notes')}`,
+      `DESCRIPTION:${icsText(`[${projectName(n.projectId)}] ${n.body}`.slice(0, 1000))}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(n.title || 'Daily Notes')}`, 'TRIGGER:PT0M', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR',
+    ].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = `${(n.title || 'reminder').replace(/[\\/:*?"<>|]/g, '_')}.ics`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  function toast(n) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = `<div class="tt">⏰ ${esc(n.title || 'ถึงเวลาแล้ว')}</div>
+      <div class="muted">${esc(projectName(n.projectId))} · ${esc(fmtRemind(n.remind.at))}</div>
+      <div class="actions"><button class="primary small" data-act="done">ทำแล้ว</button><button class="ghost small" data-act="close">ปิด</button></div>`;
+    el.onclick = (e) => {
+      const act = e.target.dataset.act;
+      if (act === 'done') { const x = db.notes.find((y) => y.id === n.id); if (x?.remind) { x.remind.done = true; save(); render(); } }
+      else if (!act) openNote(n.id);
+      el.remove();
+    };
+    $('toasts').appendChild(el);
+  }
+
+  async function systemNotify(n) {
+    if (notifyState() !== 'granted') return;
+    const title = `⏰ ${n.title || 'ถึงเวลาแล้ว'}`;
+    const options = { body: `${projectName(n.projectId)} · ${fmtRemind(n.remind.at)}`, tag: n.id, icon: 'icons/icon-192.png', requireInteraction: true, data: { noteId: n.id } };
+    try {
+      const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration();
+      if (reg) { await reg.showNotification(title, options); return; }
+    } catch (_) { /* fall back below */ }
+    const notif = new Notification(title, options);
+    notif.onclick = () => { window.focus(); openNote(n.id); notif.close(); };
+  }
+
+  function checkReminders() {
+    let changed = false;
+    for (const n of db.notes) {
+      if (isDue(n) && !n.remind.notified) {
+        n.remind.notified = true;
+        changed = true;
+        toast(n);
+        systemNotify(n);
+      }
+    }
+    if (changed) save();
+    renderNav();
+    if (state.view === 'reminders' || state.view === 'calendar') { state.view === 'calendar' ? renderCalendar() : renderList(); }
+  }
+  setInterval(checkReminders, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
+
+  // notification click (handled by the service worker) asks us to open a note
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.openNote) openNote(e.data.openNote); });
+  }
+  const openParam = new URLSearchParams(location.search).get('note');
+
   // keyboard shortcut: Ctrl/Cmd + Alt + N → new note
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); newNote(); }
   });
 
   render();
+  if (openParam) { openNote(openParam); history.replaceState(null, '', location.pathname); }
+  checkReminders();
 })();
