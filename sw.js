@@ -1,5 +1,5 @@
 // Offline support: cache the app shell. Notes live in localStorage, never here.
-const CACHE = 'daily-notes-v1';
+const CACHE = 'daily-notes-v3';
 const SHELL = new URL('./', self.location).href;
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 
@@ -28,4 +28,17 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(async () => (await caches.match(req.mode === 'navigate' ? SHELL : req, { ignoreSearch: true })) || Response.error()),
   );
+});
+
+// Clicking a reminder notification focuses the app (or opens it) on that note.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const noteId = e.notification.data && e.notification.data.noteId;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (w.url.startsWith(SHELL)) { await w.focus(); w.postMessage({ openNote: noteId }); return; }
+    }
+    await self.clients.openWindow(`${SHELL}?note=${encodeURIComponent(noteId || '')}`);
+  })());
 });
