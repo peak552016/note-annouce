@@ -289,3 +289,15 @@ dialog.modal.closing::backdrop { animation: fadeOut .15s ease forwards; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ============ Theme toggle (sun / moon switch) ============ */
+.brand .theme-toggle { margin-left: auto; }
+.theme-toggle { position: relative; flex: none; width: 64px; height: 32px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-3); display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: background .25s, border-color .25s; }
+.theme-toggle:hover { border-color: var(--accent); }
+.theme-toggle .ic { width: 15px; height: 15px; position: relative; z-index: 1; transition: color .25s, transform .35s var(--ease); }
+.theme-toggle .knob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, #ffd35c, #f5a524); box-shadow: 0 2px 8px rgba(245,165,36,.5); transition: transform .35s var(--ease), background .35s; }
+[data-theme="light"] .theme-toggle .sun { color: #fff; transform: rotate(90deg); }
+[data-theme="light"] .theme-toggle .moon { color: var(--muted); }
+[data-theme="dark"] .theme-toggle .knob { transform: translateX(32px); background: var(--grad); box-shadow: 0 2px 10px rgba(109,124,255,.55); }
+[data-theme="dark"] .theme-toggle .moon { color: #fff; transform: rotate(-15deg); }
+[data-theme="dark"] .theme-toggle .sun { color: var(--muted); }

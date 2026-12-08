@@ -49,7 +49,11 @@
           <div class="brand-name">Daily Notes</div>
           <div class="brand-sub" id="brandDate"></div>
         </div>
-        <button id="themeBtn" class="icon-btn" title="สลับโหมดสว่าง/มืด"><svg class="ic"><use href="#i-moon"/></svg></button>
+        <button id="themeBtn" class="theme-toggle" role="switch" title="สลับโหมดมืด / สว่าง" aria-label="สลับโหมดมืด / สว่าง">
+          <svg class="ic sun"><use href="#i-sun"/></svg>
+          <svg class="ic moon"><use href="#i-moon"/></svg>
+          <span class="knob"></span>
+        </button>
       </div>
 
       <button id="newNoteBtn" class="primary wide"><svg class="ic"><use href="#i-plus"/></svg> โน้ตใหม่ <kbd>Ctrl Alt N</kbd></button>

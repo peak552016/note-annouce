@@ -305,7 +305,8 @@
   function applyTheme(t) {
     document.documentElement.dataset.theme = t;
     localStorage.setItem('daily-notes-theme', t);
-    $('themeBtn').innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
+    $('themeBtn').setAttribute('aria-checked', String(t === 'dark'));
+    $('themeBtn').title = t === 'dark' ? 'โหมดมืด (กดเพื่อเปลี่ยนเป็นโหมดสว่าง)' : 'โหมดสว่าง (กดเพื่อเปลี่ยนเป็นโหมดมืด)';
     document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0b0d12' : '#f3f5fa';
   }
   $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
