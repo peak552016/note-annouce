@@ -1,40 +1,75 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Daily Notes</title>
-  <meta name="theme-color" content="#171a21">
+  <meta name="theme-color" content="#0b0d12">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Notes">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script>
+    // apply saved theme before first paint to avoid a flash
+    document.documentElement.dataset.theme = localStorage.getItem('daily-notes-theme') ||
+      (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- SVG icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-notes" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 3v5h5M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 21h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  </svg>
+
   <div class="app">
     <!-- แถบซ้าย: เมนูและโปรเจกต์ -->
     <aside class="nav">
-      <div class="brand">📒 Daily Notes</div>
-      <button id="newNoteBtn" class="primary wide">+ โน้ตใหม่</button>
+      <div class="brand">
+        <img src="icons/icon.svg" alt="" class="brand-logo">
+        <div>
+          <div class="brand-name">Daily Notes</div>
+          <div class="brand-sub" id="brandDate"></div>
+        </div>
+        <button id="themeBtn" class="icon-btn" title="สลับโหมดสว่าง/มืด"><svg class="ic"><use href="#i-moon"/></svg></button>
+      </div>
+
+      <button id="newNoteBtn" class="primary wide"><svg class="ic"><use href="#i-plus"/></svg> โน้ตใหม่ <kbd>Ctrl Alt N</kbd></button>
 
       <nav class="nav-group">
-        <button class="nav-item" data-view="all">🗂️ โน้ตทั้งหมด <span class="count" id="countAll"></span></button>
-        <button class="nav-item" data-view="today">📅 วันนี้ <span class="count" id="countToday"></span></button>
-        <button class="nav-item" data-view="reminders">⏰ การเตือน <span class="count" id="countRemind"></span></button>
-        <button class="nav-item" data-view="calendar">🗓️ ปฏิทิน</button>
+        <button class="nav-item" data-view="all"><svg class="ic"><use href="#i-notes"/></svg> โน้ตทั้งหมด <span class="count" id="countAll"></span></button>
+        <button class="nav-item" data-view="today"><svg class="ic"><use href="#i-sun"/></svg> วันนี้ <span class="count" id="countToday"></span></button>
+        <button class="nav-item" data-view="reminders"><svg class="ic"><use href="#i-bell"/></svg> การเตือน <span class="count" id="countRemind"></span></button>
+        <button class="nav-item" data-view="calendar"><svg class="ic"><use href="#i-cal"/></svg> ปฏิทิน</button>
       </nav>
 
       <div class="nav-title">
         <span>โปรเจกต์</span>
-        <button id="addProjectBtn" class="icon" title="เพิ่มโปรเจกต์">+</button>
+        <button id="addProjectBtn" class="icon-btn sm" title="เพิ่มโปรเจกต์"><svg class="ic"><use href="#i-plus"/></svg></button>
       </div>
       <div id="projectList" class="nav-group"></div>
 
       <div class="nav-footer">
-        <button id="exportBtn" class="ghost small">⬇️ สำรองข้อมูล</button>
-        <label class="ghost small file-btn">⬆️ นำเข้า
+        <button id="exportBtn" class="ghost small"><svg class="ic"><use href="#i-down"/></svg> สำรองข้อมูล</button>
+        <label class="ghost small file-btn"><svg class="ic"><use href="#i-up"/></svg> นำเข้า
           <input type="file" id="importInput" accept="application/json" hidden>
         </label>
       </div>
@@ -43,7 +78,10 @@
     <!-- รายการโน้ต -->
     <section class="list" id="listPane">
       <div class="list-head">
-        <input id="search" type="search" placeholder="🔍 ค้นหาโน้ต...">
+        <div class="search-box">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="ค้นหาโน้ต...">
+        </div>
         <div id="listTitle" class="list-title"></div>
       </div>
       <div id="noteList" class="note-list"></div>
@@ -52,28 +90,31 @@
     <!-- ตัวแก้ไขโน้ต -->
     <section class="editor" id="editorPane">
       <div id="emptyEditor" class="empty">
-        <div>เลือกโน้ตทางซ้าย หรือกด <b>+ โน้ตใหม่</b></div>
+        <div class="empty-art"><svg class="ic"><use href="#i-notes"/></svg></div>
+        <h3>วันนี้ทำอะไรไปบ้าง?</h3>
+        <p>เลือกโน้ตจากรายการ หรือเริ่มจดโน้ตใหม่</p>
+        <button class="primary" id="emptyNewBtn"><svg class="ic"><use href="#i-plus"/></svg> โน้ตใหม่</button>
       </div>
-      <form id="editorForm" class="hidden" autocomplete="off">
+      <form id="editorForm" class="editor-card hidden" autocomplete="off">
         <input id="noteTitle" class="title-input" placeholder="หัวข้อโน้ต">
         <div class="meta-row">
-          <label>วันที่ <input type="date" id="noteDate" required></label>
-          <label>โปรเจกต์ <select id="noteProject"></select></label>
+          <label class="field"><svg class="ic"><use href="#i-cal"/></svg><input type="date" id="noteDate" required></label>
+          <label class="field"><svg class="ic"><use href="#i-folder"/></svg><span class="dot" id="projectDot"></span><select id="noteProject"></select></label>
+          <button type="button" id="addRemindBtn" class="field add-remind"><svg class="ic"><use href="#i-bell"/></svg> ตั้งเตือน</button>
         </div>
-        <div class="remind-row">
-          <button type="button" id="addRemindBtn" class="ghost small">⏰ ตั้งเตือน</button>
-          <div id="remindFields" class="remind-fields hidden">
-            <label>⏰ เตือนวันที่ <input type="datetime-local" id="noteRemind"></label>
-            <label class="chk"><input type="checkbox" id="remindDone"> ทำแล้ว</label>
-            <button type="button" id="icsBtn" class="ghost small" title="ดาวน์โหลดไฟล์ .ics เพื่อเพิ่มลงปฏิทินของเครื่อง (Outlook / Windows Calendar / iPhone)">📆 เพิ่มลงปฏิทินเครื่อง</button>
-            <button type="button" id="clearRemindBtn" class="ghost small">ยกเลิกเตือน</button>
-          </div>
-          <span id="notifyHint" class="muted"></span>
+        <div id="remindFields" class="remind-card hidden">
+          <div class="remind-icon"><svg class="ic"><use href="#i-bell"/></svg></div>
+          <label class="field"><input type="datetime-local" id="noteRemind"></label>
+          <label class="switch"><input type="checkbox" id="remindDone"><span class="track"></span> ทำแล้ว</label>
+          <span class="spacer"></span>
+          <button type="button" id="icsBtn" class="ghost small" title="ดาวน์โหลดไฟล์ .ics เพื่อเพิ่มลงปฏิทินของเครื่อง (Outlook / Windows Calendar / iPhone)"><svg class="ic"><use href="#i-cal"/></svg> เพิ่มลงปฏิทินเครื่อง</button>
+          <button type="button" id="clearRemindBtn" class="icon-btn sm" title="ยกเลิกเตือน"><svg class="ic"><use href="#i-x"/></svg></button>
+          <div id="notifyHint" class="hint"></div>
         </div>
         <textarea id="noteBody" placeholder="วันนี้ทำอะไรไปบ้าง..."></textarea>
         <div class="editor-foot">
           <span id="saveState" class="muted"></span>
-          <button type="button" id="deleteNoteBtn" class="danger small">ลบโน้ต</button>
+          <button type="button" id="deleteNoteBtn" class="ghost small danger-text"><svg class="ic"><use href="#i-trash"/></svg> ลบโน้ต</button>
         </div>
       </form>
     </section>
@@ -81,27 +122,52 @@
     <!-- ปฏิทิน -->
     <section class="calendar hidden" id="calendarPane">
       <div class="cal-head">
-        <button id="prevMonth" class="ghost">‹</button>
         <h2 id="monthLabel"></h2>
-        <button id="nextMonth" class="ghost">›</button>
+        <span class="spacer"></span>
         <button id="thisMonth" class="ghost small">เดือนนี้</button>
+        <div class="seg">
+          <button id="prevMonth" class="icon-btn" title="เดือนก่อน"><svg class="ic"><use href="#i-left"/></svg></button>
+          <button id="nextMonth" class="icon-btn" title="เดือนถัดไป"><svg class="ic"><use href="#i-right"/></svg></button>
+        </div>
       </div>
-      <div class="cal-grid" id="calGrid"></div>
       <div class="cal-summary" id="calSummary"></div>
+      <div class="cal-grid" id="calGrid"></div>
     </section>
   </div>
 
   <!-- กล่องจัดการโปรเจกต์ -->
-  <dialog id="projectDialog">
+  <dialog id="projectDialog" class="modal">
     <form method="dialog" id="projectForm">
-      <h3 id="projectDialogTitle">โปรเจกต์ใหม่</h3>
-      <label>ชื่อ <input id="projectName" required></label>
-      <label>สี <input id="projectColor" type="color" value="#4f8cff"></label>
+      <div class="modal-head">
+        <div class="modal-icon" id="projectIcon"><svg class="ic"><use href="#i-folder"/></svg></div>
+        <h3 id="projectDialogTitle">โปรเจกต์ใหม่</h3>
+      </div>
+      <label class="stack">ชื่อโปรเจกต์ <input id="projectName" required placeholder="เช่น เว็บลูกค้า A"></label>
+      <div class="stack">สี
+        <div class="swatches" id="swatches"></div>
+        <input id="projectColor" type="hidden" value="#4f8cff">
+      </div>
       <div class="dialog-actions">
-        <button type="button" id="deleteProjectBtn" class="danger small hidden">ลบ</button>
+        <button type="button" id="deleteProjectBtn" class="ghost danger-text hidden"><svg class="ic"><use href="#i-trash"/></svg> ลบ</button>
         <span class="spacer"></span>
         <button value="cancel" formnovalidate class="ghost">ยกเลิก</button>
         <button value="ok" class="primary">บันทึก</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- กล่องยืนยัน/แจ้งข้อความ (ใช้แทน confirm/alert ของเบราว์เซอร์) -->
+  <dialog id="modal" class="modal">
+    <form method="dialog">
+      <div class="modal-head">
+        <div class="modal-icon" id="modalIcon"></div>
+        <h3 id="modalTitle"></h3>
+      </div>
+      <p id="modalMsg" class="modal-msg"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button value="cancel" id="modalCancel" class="ghost">ยกเลิก</button>
+        <button value="ok" id="modalOk" class="primary">ตกลง</button>
       </div>
     </form>
   </dialog>

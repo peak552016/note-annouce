@@ -67,13 +67,17 @@
     if (cal) renderCalendar(); else { renderList(); renderEditor(); }
   }
 
+  const icon = (name, cls = 'ic') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
+
   function renderNav() {
     const today = todayISO();
+    $('brandDate').textContent = fmtDate(today);
     $('countAll').textContent = db.notes.length || '';
     $('countToday').textContent = db.notes.filter((n) => n.date === today).length || '';
     const pending = db.notes.filter((n) => n.remind && !n.remind.done);
     const due = pending.filter(isDue).length;
-    $('countRemind').textContent = due ? `🔴 ${due}` : (pending.length || '');
+    $('countRemind').textContent = due || pending.length || '';
+    $('countRemind').classList.toggle('alert', !!due);
     document.querySelectorAll('.nav-item[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === state.view);
     });
@@ -82,11 +86,11 @@
       const active = state.view === 'project' && state.projectId === p.id ? ' active' : '';
       return `<button class="nav-item${active}" data-project="${p.id}">
         <span class="dot" style="background:${esc(p.color)}"></span>
-        <span>${esc(p.name)}</span>
+        <span class="name">${esc(p.name)}</span>
         <span class="count">${count || ''}</span>
-        <span class="edit" data-edit="${p.id}" title="แก้ไข">✎</span>
+        <span class="edit" data-edit="${p.id}" title="แก้ไข">${icon('edit')}</span>
       </button>`;
-    }).join('');
+    }).join('') || `<div class="muted" style="padding:4px 12px">กด + เพื่อเพิ่มโปรเจกต์</div>`;
   }
 
   function filteredNotes() {
@@ -105,55 +109,65 @@
 
   // group header for a note in the list
   function groupOf(n) {
-    if (state.view !== 'reminders') return fmtDate(n.date);
-    if (n.remind.done) return 'ทำแล้ว';
-    return isDue(n) ? 'ถึงกำหนด / เลยกำหนด' : 'กำลังจะถึง';
+    if (state.view !== 'reminders') return n.date === todayISO() ? `วันนี้ · ${fmtDate(n.date)}` : fmtDate(n.date);
+    if (n.remind.done) return '✓ ทำแล้ว';
+    return isDue(n) ? '🔴 ถึงกำหนด / เลยกำหนด' : 'กำลังจะถึง';
   }
 
   function remindBadge(n) {
     if (!n.remind) return '';
     const cls = n.remind.done ? 'done' : isDue(n) ? 'due' : '';
-    return `<span class="remind-badge ${cls}">⏰ ${esc(fmtRemind(n.remind.at))}</span>`;
+    return `<span class="remind-badge ${cls}">${icon('bell')} ${esc(fmtRemind(n.remind.at))}</span>`;
   }
 
   function renderList() {
-    let title = { all: 'โน้ตทั้งหมด', today: 'วันนี้', reminders: '⏰ การเตือน' }[state.view] || '';
+    const titles = { all: 'โน้ตทั้งหมด', today: 'วันนี้', reminders: 'การเตือน' };
+    let title = titles[state.view] || '';
     if (state.view === 'project') {
       const p = projectById(state.projectId);
-      title = `<span class="dot" style="background:${esc(p?.color || '#555')}"></span>${esc(p?.name || '')}`;
+      title = `<span class="dot" style="background:${esc(p?.color || '#888')}"></span>${esc(p?.name || '')}`;
     }
-    if (state.date) title += ` · ${esc(fmtDate(state.date))} <button class="ghost small clear" id="clearDate">✕</button>`;
+    const notes = filteredNotes();
+    title += ` <span class="sub">${notes.length} รายการ</span>`;
+    if (state.date) title += `<button class="ghost small clear" id="clearDate">${esc(fmtDate(state.date))} ${icon('x')}</button>`;
     $('listTitle').innerHTML = title;
 
-    const notes = filteredNotes();
     if (!notes.length) {
-      $('noteList').innerHTML = `<div class="empty-list">${state.view === 'reminders' ? 'ยังไม่มีการเตือน<br>เปิดโน้ตแล้วกด ⏰ ตั้งเตือน' : 'ยังไม่มีโน้ต'}</div>`;
+      const msg = state.query ? `ไม่พบโน้ตที่ตรงกับ “${esc(state.query)}”`
+        : state.view === 'reminders' ? 'ยังไม่มีการเตือน<br>เปิดโน้ตแล้วกด <b>ตั้งเตือน</b>'
+        : 'ยังไม่มีโน้ต<br>กด <b>โน้ตใหม่</b> เพื่อเริ่มจด';
+      $('noteList').innerHTML = `<div class="empty-list">${icon(state.view === 'reminders' ? 'bell' : 'notes')}<div>${msg}</div></div>`;
       return;
     }
     let html = '';
-    let lastDate = null;
-    for (const n of notes) {
+    let lastGroup = null;
+    notes.forEach((n, i) => {
       const group = groupOf(n);
-      if (group !== lastDate) {
+      if (group !== lastGroup) {
         html += `<div class="date-header">${esc(group)}</div>`;
-        lastDate = group;
+        lastGroup = group;
       }
-      const preview = n.body.split('\n').find((l) => l.trim()) || '';
-      html += `<div class="note-item${n.id === state.selectedId ? ' active' : ''}" data-note="${n.id}">
+      const preview = n.body.split('\n').find((l) => l.trim()) || 'ยังไม่มีเนื้อหา';
+      html += `<div class="note-item${n.id === state.selectedId ? ' active' : ''}" data-note="${n.id}" style="--pc:${esc(projectColor(n.projectId))};animation-delay:${Math.min(i, 12) * 20}ms">
         <div class="t">${esc(n.title || 'ไม่มีหัวข้อ')}</div>
         <div class="p">${esc(preview)}</div>
-        <span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}
+        <div class="meta"><span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}</div>
       </div>`;
-    }
+    });
+    // animate cards only when the list itself changes (not on every keystroke while editing)
+    const key = [state.view, state.projectId, state.date, state.query].join('|');
+    $('noteList').classList.toggle('animate', key !== lastListKey);
+    lastListKey = key;
     $('noteList').innerHTML = html;
   }
+  let lastListKey = null;
 
   function renderEditor() {
     const note = db.notes.find((n) => n.id === state.selectedId);
     $('emptyEditor').classList.toggle('hidden', !!note);
     $('editorForm').classList.toggle('hidden', !note);
     if (!note) return;
-    $('noteProject').innerHTML = `<option value="${NONE}">— ไม่มีโปรเจกต์ —</option>` +
+    $('noteProject').innerHTML = `<option value="${NONE}">ไม่มีโปรเจกต์</option>` +
       db.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
     // Only overwrite inputs when switching notes, so typing isn't interrupted.
     const form = $('editorForm');
@@ -163,8 +177,10 @@
       $('noteBody').value = note.body;
       $('noteDate').value = note.date;
       $('saveState').textContent = lastEdited(note);
+      $('saveState').classList.remove('save-ok');
     }
     $('noteProject').value = note.projectId || NONE;
+    $('projectDot').style.background = projectColor(note.projectId);
     renderRemindFields(note);
   }
 
@@ -175,18 +191,19 @@
     if (has) {
       if (document.activeElement !== $('noteRemind')) $('noteRemind').value = note.remind.at;
       $('remindDone').checked = !!note.remind.done;
+      $('remindFields').classList.toggle('done', !!note.remind.done);
+      $('remindFields').classList.toggle('due', isDue(note));
     }
-    $('notifyHint').textContent = has && notifyState() !== 'granted'
-      ? (notifyState() === 'denied' ? '🔕 การแจ้งเตือนถูกปิดในเบราว์เซอร์ จะเห็นแค่ในแอป' : '')
-      : '';
+    $('notifyHint').textContent = has && notifyState() === 'denied'
+      ? '🔕 การแจ้งเตือนของระบบถูกปิดในเบราว์เซอร์ จะเห็นแค่กล่องเตือนในแอป' : '';
   }
 
-  const lastEdited = (n) => `แก้ไขล่าสุด ${new Date(n.updatedAt).toLocaleString('th-TH')}`;
+  const lastEdited = (n) => `แก้ไขล่าสุด ${new Date(n.updatedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}`;
 
   function renderCalendar() {
     const y = state.month.getFullYear();
     const m = state.month.getMonth();
-    $('monthLabel').textContent = `${TH_MONTHS[m]} ${y + 543}`;
+    $('monthLabel').innerHTML = `${TH_MONTHS[m]}<span class="yr">${y + 543}</span>`;
 
     const byDate = {};
     for (const n of db.notes) (byDate[n.date] ||= []).push(n);
@@ -195,7 +212,7 @@
 
     const start = new Date(y, m, 1 - new Date(y, m, 1).getDay());
     const today = todayISO();
-    let html = TH_DOW.map((d) => `<div class="cal-dow">${d}</div>`).join('');
+    let html = TH_DOW.map((d, i) => `<div class="cal-dow${i === 0 || i === 6 ? ' we' : ''}">${d}</div>`).join('');
     for (let i = 0; i < 42; i++) {
       const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
       if (i >= 35 && d.getMonth() !== m) break; // skip an empty 6th row
@@ -205,15 +222,16 @@
       const projects = [...new Set(notes.map((n) => n.projectId || NONE))];
       const chips = projects.slice(0, 3).map((pid) => {
         const c = notes.filter((n) => (n.projectId || NONE) === pid).length;
-        return `<div class="chip" style="background:${esc(projectColor(pid))}">${esc(projectName(pid))}${c > 1 ? ` ×${c}` : ''}</div>`;
+        return `<div class="chip" style="--pc:${esc(projectColor(pid))}">${esc(projectName(pid))}${c > 1 ? ` ×${c}` : ''}</div>`;
       }).join('') + (projects.length > 3 ? `<div class="muted">+${projects.length - 3}</div>` : '');
       const reminds = (remindByDate[iso] || []).sort((a, b) => a.remind.at.localeCompare(b.remind.at));
       const remindChips = reminds.slice(0, 2).map((n) =>
         `<div class="chip remind${n.remind.done ? ' done' : ''}" data-note="${n.id}" title="${esc(n.title)}">⏰ ${esc(n.remind.at.slice(11))} ${esc(n.title || 'ไม่มีหัวข้อ')}</div>`).join('') +
         (reminds.length > 2 ? `<div class="muted">⏰ +${reminds.length - 2}</div>` : '');
-      const cls = ['cal-day', d.getMonth() !== m ? 'other' : '', iso === today ? 'today' : ''].join(' ');
+      const heat = notes.length ? `heat-${Math.min(notes.length, 3)}` : '';
+      const cls = ['cal-day', heat, d.getMonth() !== m ? 'other' : '', iso === today ? 'today' : ''].join(' ');
       html += `<div class="${cls}" data-date="${iso}">
-        <div class="num">${d.getDate()}${notes.length ? `<span class="n">${notes.length} โน้ต</span>` : ''}</div>${remindChips}${chips}</div>`;
+        <div class="num"><span class="d">${d.getDate()}</span>${notes.length ? `<span class="n">${notes.length} โน้ต</span>` : `<span class="add">${icon('plus')}</span>`}</div>${remindChips}${chips}</div>`;
     }
     $('calGrid').innerHTML = html;
 
@@ -223,12 +241,75 @@
     const counts = {};
     for (const n of monthNotes) counts[n.projectId || NONE] = (counts[n.projectId || NONE] || 0) + 1;
     const days = new Set(monthNotes.map((n) => n.date)).size;
-    $('calSummary').innerHTML = monthNotes.length
-      ? `<span class="muted" style="align-self:center">เดือนนี้: ${monthNotes.length} โน้ต ใน ${days} วัน —</span>` +
-        Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([pid, c]) =>
-          `<span class="tag"><span class="dot" style="background:${esc(projectColor(pid))}"></span>${esc(projectName(pid))}: ${c}</span>`).join('')
-      : '<span class="muted">เดือนนี้ยังไม่มีโน้ต</span>';
+    const monthReminds = db.notes.filter((n) => n.remind && n.remind.at.startsWith(prefix) && !n.remind.done).length;
+    $('calSummary').innerHTML =
+      `<div class="stat-card"><b>${monthNotes.length}</b><span>โน้ตเดือนนี้</span></div>
+       <div class="stat-card"><b>${days}</b><span>วันที่จดโน้ต</span></div>
+       <div class="stat-card"><b>${monthReminds}</b><span>การเตือนที่ค้างอยู่</span></div>` +
+      (monthNotes.length ? '<span class="sep"></span>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([pid, c]) =>
+        `<span class="tag"><span class="dot" style="background:${esc(projectColor(pid))}"></span>${esc(projectName(pid))} · ${c}</span>`).join('') : '');
   }
+
+  // ---------- modal (replaces native confirm/alert) ----------
+  const MODAL_ICONS = { danger: 'trash', warn: 'alert', info: 'info', ok: 'check' };
+  function modal({ title, message = '', ok = 'ตกลง', cancel = 'ยกเลิก', tone = 'info', danger = false }) {
+    return new Promise((resolve) => {
+      const dlg = $('modal');
+      $('modalTitle').textContent = title;
+      $('modalMsg').innerHTML = message;
+      $('modalIcon').className = `modal-icon ${tone}`;
+      $('modalIcon').innerHTML = icon(MODAL_ICONS[tone] || 'info');
+      $('modalOk').textContent = ok;
+      $('modalOk').className = `primary${danger ? ' danger' : ''}`;
+      $('modalCancel').textContent = cancel || '';
+      $('modalCancel').classList.toggle('hidden', !cancel);
+      dlg.onclose = () => resolve(dlg.returnValue === 'ok');
+      dlg.returnValue = '';
+      dlg.showModal();
+      $('modalOk').focus();
+    });
+  }
+  // animate dialogs out instead of vanishing
+  document.querySelectorAll('dialog.modal').forEach((dlg) => {
+    dlg.addEventListener('submit', (e) => {
+      if (e.defaultPrevented || dlg.classList.contains('closing')) return;
+      e.preventDefault();
+      const value = e.submitter?.value || '';
+      if (value === 'ok' && dlg.id === 'projectDialog' && !$('projectName').value.trim()) { $('projectName').focus(); return; }
+      dlg.dispatchEvent(new CustomEvent('confirm-close', { detail: value }));
+      closeDialog(dlg, value);
+    });
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(dlg, 'cancel'); });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) closeDialog(dlg, 'cancel'); }); // click on backdrop
+  });
+  function closeDialog(dlg, value) {
+    dlg.classList.add('closing');
+    setTimeout(() => { dlg.classList.remove('closing'); dlg.close(value); }, 140);
+  }
+
+  // ---------- toasts ----------
+  function notify({ title, sub = '', tone = 'info', duration = 3500 }) {
+    const el = document.createElement('div');
+    el.className = `toast ${tone}`;
+    el.innerHTML = `<div class="t-icon">${icon({ ok: 'check', err: 'alert' }[tone] || 'info')}</div>
+      <div class="t-body"><div class="tt">${esc(title)}</div>${sub ? `<div class="ts">${esc(sub)}</div>` : ''}</div>
+      <button class="x" title="ปิด">${icon('x')}</button>
+      <div class="bar" style="animation-duration:${duration}ms"></div>`;
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
+    el.onclick = close;
+    setTimeout(close, duration);
+    $('toasts').appendChild(el);
+  }
+
+  // ---------- theme ----------
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    localStorage.setItem('daily-notes-theme', t);
+    $('themeBtn').innerHTML = icon(t === 'dark' ? 'sun' : 'moon');
+    document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0b0d12' : '#f3f5fa';
+  }
+  $('themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  applyTheme(document.documentElement.dataset.theme || 'dark');
 
   // ---------- actions ----------
   function newNote(date) {
@@ -248,7 +329,8 @@
     if (!note) return;
     Object.assign(note, fields, { updatedAt: Date.now() });
     save();
-    $('saveState').textContent = 'บันทึกแล้ว ✓';
+    $('saveState').textContent = '✓ บันทึกแล้ว';
+    $('saveState').classList.add('save-ok');
     renderNav();
     renderList();
   }
@@ -259,13 +341,26 @@
     const p = id ? projectById(id) : null;
     $('projectDialogTitle').textContent = p ? 'แก้ไขโปรเจกต์' : 'โปรเจกต์ใหม่';
     $('projectName').value = p ? p.name : '';
-    $('projectColor').value = p ? p.color : DEFAULT_COLORS[db.projects.length % DEFAULT_COLORS.length];
+    setSwatch(p ? p.color : DEFAULT_COLORS[db.projects.length % DEFAULT_COLORS.length]);
     $('deleteProjectBtn').classList.toggle('hidden', !p);
     $('projectDialog').showModal();
   }
 
+  function setSwatch(color) {
+    $('projectColor').value = color;
+    const custom = !DEFAULT_COLORS.includes(color.toLowerCase());
+    $('swatches').innerHTML = DEFAULT_COLORS.map((c) =>
+      `<button type="button" class="swatch${c === color.toLowerCase() ? ' sel' : ''}" style="--c:${c}" data-color="${c}">${icon('check')}</button>`).join('') +
+      `<label class="swatch custom${custom ? ' sel' : ''}" style="--c:${custom ? esc(color) : '#888'}" title="เลือกสีเอง"><input type="color" value="${esc(color)}"></label>`;
+    $('projectIcon').style.background = color;
+    $('projectIcon').style.color = '#fff';
+  }
+  $('swatches').onclick = (e) => { const b = e.target.closest('[data-color]'); if (b) setSwatch(b.dataset.color); };
+  $('swatches').oninput = (e) => { if (e.target.type === 'color') setSwatch(e.target.value); };
+
   // ---------- events ----------
   $('newNoteBtn').onclick = () => newNote();
+  $('emptyNewBtn').onclick = () => newNote();
 
   document.querySelectorAll('.nav-item[data-view]').forEach((b) => {
     b.onclick = () => { state.view = b.dataset.view; state.projectId = null; state.date = null; render(); };
@@ -279,26 +374,32 @@
   };
   $('addProjectBtn').onclick = () => openProjectDialog();
 
-  $('projectForm').addEventListener('submit', (e) => {
-    if (e.submitter?.value !== 'ok') return;
+  $('projectDialog').addEventListener('confirm-close', (e) => {
+    if (e.detail !== 'ok') return;
     const name = $('projectName').value.trim();
-    if (!name) { e.preventDefault(); return; }
     const color = $('projectColor').value;
     if (projectEditingId) Object.assign(projectById(projectEditingId), { name, color });
     else db.projects.push({ id: uid(), name, color });
     save();
     render();
+    notify({ title: projectEditingId ? 'แก้ไขโปรเจกต์แล้ว' : 'เพิ่มโปรเจกต์แล้ว', sub: name, tone: 'ok' });
   });
-  $('deleteProjectBtn').onclick = () => {
+  $('deleteProjectBtn').onclick = async () => {
     const p = projectById(projectEditingId);
     const used = db.notes.filter((n) => n.projectId === p.id).length;
-    if (!confirm(`ลบโปรเจกต์ "${p.name}"?${used ? `\nโน้ต ${used} รายการจะถูกย้ายไป "ไม่มีโปรเจกต์" (โน้ตไม่ถูกลบ)` : ''}`)) return;
+    closeDialog($('projectDialog'), 'cancel');
+    const yes = await modal({
+      title: `ลบโปรเจกต์ “${p.name}”?`,
+      message: used ? `โน้ต <b>${used} รายการ</b> ในโปรเจกต์นี้จะถูกย้ายไป “ไม่มีโปรเจกต์”\nตัวโน้ตจะไม่ถูกลบ` : 'โปรเจกต์นี้ยังไม่มีโน้ต',
+      ok: 'ลบโปรเจกต์', tone: 'danger', danger: true,
+    });
+    if (!yes) return;
     db.notes.forEach((n) => { if (n.projectId === p.id) n.projectId = NONE; });
     db.projects = db.projects.filter((x) => x.id !== p.id);
     if (state.projectId === p.id) { state.view = 'all'; state.projectId = null; }
     save();
-    $('projectDialog').close();
     render();
+    notify({ title: 'ลบโปรเจกต์แล้ว', sub: p.name, tone: 'ok' });
   };
 
   $('search').oninput = (e) => { state.query = e.target.value; renderList(); };
@@ -311,17 +412,23 @@
     renderEditor();
   };
   $('listTitle').onclick = (e) => {
-    if (e.target.id === 'clearDate') { state.date = null; renderList(); }
+    if (e.target.closest('#clearDate')) { state.date = null; renderList(); }
   };
 
   $('noteTitle').oninput = (e) => updateCurrent({ title: e.target.value });
   $('noteBody').oninput = (e) => updateCurrent({ body: e.target.value });
   $('noteDate').onchange = (e) => { if (e.target.value) updateCurrent({ date: e.target.value }); };
-  $('noteProject').onchange = (e) => updateCurrent({ projectId: e.target.value });
+  $('noteProject').onchange = (e) => { updateCurrent({ projectId: e.target.value }); $('projectDot').style.background = projectColor(e.target.value); };
   $('editorForm').onsubmit = (e) => e.preventDefault();
 
-  $('deleteNoteBtn').onclick = () => {
-    if (!confirm('ลบโน้ตนี้?')) return;
+  $('deleteNoteBtn').onclick = async () => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    const yes = await modal({
+      title: 'ลบโน้ตนี้?',
+      message: `“<b>${esc(note?.title || 'ไม่มีหัวข้อ')}</b>” จะถูกลบถาวร กู้คืนไม่ได้`,
+      ok: 'ลบโน้ต', tone: 'danger', danger: true,
+    });
+    if (!yes) return;
     db.notes = db.notes.filter((n) => n.id !== state.selectedId);
     state.selectedId = null;
     save();
@@ -354,6 +461,7 @@
     a.download = `daily-notes-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+    notify({ title: 'ดาวน์โหลดไฟล์สำรองแล้ว', sub: `${db.notes.length} โน้ต · ${db.projects.length} โปรเจกต์`, tone: 'ok' });
   };
   $('importInput').onchange = async (e) => {
     const file = e.target.files[0];
@@ -361,14 +469,20 @@
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      if (!Array.isArray(data.notes) || !Array.isArray(data.projects)) throw new Error('bad format');
-      if (!confirm(`นำเข้าโน้ต ${data.notes.length} รายการ และโปรเจกต์ ${data.projects.length} รายการ?\nข้อมูลที่มี id ซ้ำจะถูกแทนที่ด้วยไฟล์นำเข้า`)) return;
+      if (!Array.isArray(data.notes) || !Array.isArray(data.projects)) throw new Error('รูปแบบไฟล์ไม่ใช่ไฟล์สำรองของ Daily Notes');
+      const yes = await modal({
+        title: 'นำเข้าข้อมูล?',
+        message: `พบโน้ต <b>${data.notes.length} รายการ</b> และโปรเจกต์ <b>${data.projects.length} รายการ</b>\nรายการที่ซ้ำกับของเดิมจะถูกแทนที่ด้วยข้อมูลจากไฟล์`,
+        ok: 'นำเข้า', tone: 'warn',
+      });
+      if (!yes) return;
       const merge = (cur, inc) => [...cur.filter((x) => !inc.some((y) => y.id === x.id)), ...inc];
       db = { projects: merge(db.projects, data.projects), notes: merge(db.notes, data.notes) };
       save();
       render();
+      notify({ title: 'นำเข้าสำเร็จ', sub: `${data.notes.length} โน้ต`, tone: 'ok' });
     } catch (err) {
-      alert('ไฟล์ไม่ถูกต้อง: ' + err.message);
+      modal({ title: 'เปิดไฟล์ไม่ได้', message: esc(err.message), cancel: '', tone: 'danger' });
     }
   };
 
@@ -435,18 +549,26 @@
 
   function toast(n) {
     const el = document.createElement('div');
-    el.className = 'toast';
-    el.innerHTML = `<div class="tt">⏰ ${esc(n.title || 'ถึงเวลาแล้ว')}</div>
-      <div class="muted">${esc(projectName(n.projectId))} · ${esc(fmtRemind(n.remind.at))}</div>
-      <div class="actions"><button class="primary small" data-act="done">ทำแล้ว</button><button class="ghost small" data-act="close">ปิด</button></div>`;
+    el.className = 'toast alarm';
+    el.innerHTML = `<div class="t-icon">${icon('bell')}</div>
+      <div class="t-body">
+        <div class="tt">${esc(n.title || 'ถึงเวลาแล้ว')}</div>
+        <div class="ts"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span> ${esc(projectName(n.projectId))} · ${esc(fmtRemind(n.remind.at))}</div>
+        <div class="actions"><button class="primary" data-act="done">${icon('check')} ทำแล้ว</button><button class="ghost small" data-act="open">เปิดโน้ต</button></div>
+      </div>
+      <button class="x" data-act="close" title="ปิด">${icon('x')}</button>`;
     el.onclick = (e) => {
-      const act = e.target.dataset.act;
-      if (act === 'done') { const x = db.notes.find((y) => y.id === n.id); if (x?.remind) { x.remind.done = true; save(); render(); } }
-      else if (!act) openNote(n.id);
-      el.remove();
+      const act = e.target.closest('[data-act]')?.dataset.act || 'open';
+      if (act === 'done') {
+        const x = db.notes.find((y) => y.id === n.id);
+        if (x?.remind) { x.remind.done = true; save(); render(); }
+      } else if (act === 'open') openNote(n.id);
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 250);
     };
     $('toasts').appendChild(el);
   }
+
 
   async function systemNotify(n) {
     if (notifyState() !== 'granted') return;
