@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Notes</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- แถบซ้าย: เมนูและโปรเจกต์ -->
+    <aside class="nav">
+      <div class="brand">📒 Daily Notes</div>
+      <button id="newNoteBtn" class="primary wide">+ โน้ตใหม่</button>
+
+      <nav class="nav-group">
+        <button class="nav-item" data-view="all">🗂️ โน้ตทั้งหมด <span class="count" id="countAll"></span></button>
+        <button class="nav-item" data-view="today">📅 วันนี้ <span class="count" id="countToday"></span></button>
+        <button class="nav-item" data-view="calendar">🗓️ ปฏิทิน</button>
+      </nav>
+
+      <div class="nav-title">
+        <span>โปรเจกต์</span>
+        <button id="addProjectBtn" class="icon" title="เพิ่มโปรเจกต์">+</button>
+      </div>
+      <div id="projectList" class="nav-group"></div>
+
+      <div class="nav-footer">
+        <button id="exportBtn" class="ghost small">⬇️ สำรองข้อมูล</button>
+        <label class="ghost small file-btn">⬆️ นำเข้า
+          <input type="file" id="importInput" accept="application/json" hidden>
+        </label>
+      </div>
+    </aside>
+
+    <!-- รายการโน้ต -->
+    <section class="list" id="listPane">
+      <div class="list-head">
+        <input id="search" type="search" placeholder="🔍 ค้นหาโน้ต...">
+        <div id="listTitle" class="list-title"></div>
+      </div>
+      <div id="noteList" class="note-list"></div>
+    </section>
+
+    <!-- ตัวแก้ไขโน้ต -->
+    <section class="editor" id="editorPane">
+      <div id="emptyEditor" class="empty">
+        <div>เลือกโน้ตทางซ้าย หรือกด <b>+ โน้ตใหม่</b></div>
+      </div>
+      <form id="editorForm" class="hidden" autocomplete="off">
+        <input id="noteTitle" class="title-input" placeholder="หัวข้อโน้ต">
+        <div class="meta-row">
+          <label>วันที่ <input type="date" id="noteDate" required></label>
+          <label>โปรเจกต์ <select id="noteProject"></select></label>
+        </div>
+        <textarea id="noteBody" placeholder="วันนี้ทำอะไรไปบ้าง..."></textarea>
+        <div class="editor-foot">
+          <span id="saveState" class="muted"></span>
+          <button type="button" id="deleteNoteBtn" class="danger small">ลบโน้ต</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ปฏิทิน -->
+    <section class="calendar hidden" id="calendarPane">
+      <div class="cal-head">
+        <button id="prevMonth" class="ghost">‹</button>
+        <h2 id="monthLabel"></h2>
+        <button id="nextMonth" class="ghost">›</button>
+        <button id="thisMonth" class="ghost small">เดือนนี้</button>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-summary" id="calSummary"></div>
+    </section>
+  </div>
+
+  <!-- กล่องจัดการโปรเจกต์ -->
+  <dialog id="projectDialog">
+    <form method="dialog" id="projectForm">
+      <h3 id="projectDialogTitle">โปรเจกต์ใหม่</h3>
+      <label>ชื่อ <input id="projectName" required></label>
+      <label>สี <input id="projectColor" type="color" value="#4f8cff"></label>
+      <div class="dialog-actions">
+        <button type="button" id="deleteProjectBtn" class="danger small hidden">ลบ</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate class="ghost">ยกเลิก</button>
+        <button value="ok" class="primary">บันทึก</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
