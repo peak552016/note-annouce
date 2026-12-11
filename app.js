@@ -42,6 +42,68 @@
     };
   }
   function save() { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
+  // ---------- images (stored in IndexedDB; localStorage is too small for pictures) ----------
+  // note.images = [imageId, ...]; the image Blob is kept in IndexedDB under that id.
+  const IMG_MAX_SIDE = 2000;      // px; bigger pictures are scaled down when added
+  const IMG_KEEP_BYTES = 400e3;   // files smaller than this are kept as-is (no re-encode)
+  let idbPromise = null;
+  function idb() {
+    return idbPromise ||= new Promise((resolve, reject) => {
+      const req = indexedDB.open('daily-notes-images', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('images');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbDo(mode, fn) {
+    const store = (await idb()).transaction('images', mode).objectStore('images');
+    return new Promise((resolve, reject) => {
+      const req = fn(store);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  const imgGet = (id) => idbDo('readonly', (s) => s.get(id));
+  const imgPut = (id, blob) => idbDo('readwrite', (s) => s.put(blob, id));
+  const imgDel = (id) => idbDo('readwrite', (s) => s.delete(id));
+  const imgUrls = new Map(); // id -> object URL (cached while the page is open)
+  async function imgUrl(id) {
+    if (imgUrls.has(id)) return imgUrls.get(id);
+    const blob = await imgGet(id);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    imgUrls.set(id, url);
+    return url;
+  }
+  function forgetImage(id) {
+    if (imgUrls.has(id)) { URL.revokeObjectURL(imgUrls.get(id)); imgUrls.delete(id); }
+    return imgDel(id).catch(() => {});
+  }
+
+  // Shrink very large pictures (e.g. phone photos) so storage doesn't fill up.
+  async function prepareImage(file) {
+    if (file.type === 'image/gif' || file.type === 'image/svg+xml') return file; // keep animation / vector
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch (_) { return file; }
+    const scale = Math.min(1, IMG_MAX_SIDE / Math.max(bmp.width, bmp.height));
+    if (scale === 1 && file.size <= IMG_KEEP_BYTES) { bmp.close?.(); return file; }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close?.();
+    const out = await new Promise((r) => canvas.toBlob(r, 'image/webp', 0.88));
+    return out && out.size < file.size ? out : file;
+  }
+
+  const blobToDataURL = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  const dataURLToBlob = async (url) => (await fetch(url)).blob();
+
   const projectById = (id) => db.projects.find((p) => p.id === id);
   const projectColor = (id) => projectById(id)?.color || '#555b66';
   const projectName = (id) => projectById(id)?.name || 'ไม่มีโปรเจกต์';
@@ -147,11 +209,11 @@
         html += `<div class="date-header">${esc(group)}</div>`;
         lastGroup = group;
       }
-      const preview = n.body.split('\n').find((l) => l.trim()) || 'ยังไม่มีเนื้อหา';
+      const preview = n.body.split('\n').find((l) => l.trim()) || (n.images?.length ? `🖼 รูปภาพ ${n.images.length} รูป` : 'ยังไม่มีเนื้อหา');
       html += `<div class="note-item${n.id === state.selectedId ? ' active' : ''}" data-note="${n.id}" style="--pc:${esc(projectColor(n.projectId))};animation-delay:${Math.min(i, 12) * 20}ms">
         <div class="t">${esc(n.title || 'ไม่มีหัวข้อ')}</div>
         <div class="p">${esc(preview)}</div>
-        <div class="meta"><span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}</div>
+        <div class="meta"><span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}${n.images?.length ? `<span class="img-badge">${icon('image')} ${n.images.length}</span>` : ''}</div>
       </div>`;
     });
     // animate cards only when the list itself changes (not on every keystroke while editing)
@@ -178,11 +240,92 @@
       $('noteDate').value = note.date;
       $('saveState').textContent = lastEdited(note);
       $('saveState').classList.remove('save-ok');
+      renderImages(note);
     }
     $('noteProject').value = note.projectId || NONE;
     $('projectDot').style.background = projectColor(note.projectId);
     renderRemindFields(note);
   }
+
+  async function renderImages(note) {
+    const box = $('noteImages');
+    const ids = note.images || [];
+    box.classList.toggle('hidden', !ids.length && !pendingImages);
+    const thumbs = await Promise.all(ids.map(async (id, i) => {
+      const url = await imgUrl(id).catch(() => null);
+      if (!url) return '';
+      return `<button type="button" class="thumb" data-img="${i}" title="คลิกเพื่อดูรูปเต็ม"><img src="${url}" alt="รูปที่ ${i + 1}" loading="lazy"><span class="del" data-del="${i}" title="ลบรูป">${icon('x')}</span></button>`;
+    }));
+    if ($('editorForm').dataset.noteId !== note.id) return; // user switched notes meanwhile
+    box.innerHTML = thumbs.join('') + (pendingImages ? `<div class="thumb loading">กำลังเพิ่มรูป...</div>` : '');
+  }
+
+  let pendingImages = 0;
+  async function addImages(files) {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    files = [...files].filter((f) => f && f.type.startsWith('image/'));
+    if (!note || !files.length) return;
+    pendingImages += files.length;
+    renderImages(note);
+    const added = [];
+    for (const f of files) {
+      try {
+        const blob = await prepareImage(f);
+        const id = uid();
+        await imgPut(id, blob);
+        added.push(id);
+      } catch (err) {
+        notify({ title: 'เพิ่มรูปไม่สำเร็จ', sub: err?.message || String(err), tone: 'err' });
+      }
+      pendingImages--;
+    }
+    if (added.length) {
+      // the note may have changed while we were working, so append to its latest list
+      note.images = [...(note.images || []), ...added];
+      note.updatedAt = Date.now();
+      save();
+      if (note.id === state.selectedId) {
+        $('saveState').textContent = `✓ เพิ่มรูปแล้ว ${added.length} รูป`;
+        $('saveState').classList.add('save-ok');
+      }
+      renderNav();
+      renderList();
+      navigator.storage?.persist?.().catch(() => {}); // ask the browser not to auto-clear our storage
+    }
+    if (note.id === state.selectedId) renderImages(note);
+  }
+
+  async function removeImage(note, index) {
+    const id = note.images?.[index];
+    if (!id) return;
+    const yes = await modal({ title: 'ลบรูปนี้?', message: 'รูปจะถูกลบออกจากโน้ตถาวร', ok: 'ลบรูป', tone: 'danger', danger: true });
+    if (!yes) return;
+    note.images = note.images.filter((x) => x !== id);
+    note.updatedAt = Date.now();
+    save();
+    forgetImage(id);
+    if ($('imageViewer').open) closeViewer();
+    renderNav();
+    renderList();
+    renderImages(note);
+  }
+
+  // full-size viewer
+  let viewerIndex = 0;
+  async function openViewer(index) {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    const ids = note?.images || [];
+    if (!ids.length) return;
+    viewerIndex = (index + ids.length) % ids.length;
+    const url = await imgUrl(ids[viewerIndex]);
+    if (!url) return;
+    $('viewerImg').src = url;
+    $('viewerInfo').textContent = `รูปที่ ${viewerIndex + 1} / ${ids.length}`;
+    $('viewerPrev').classList.toggle('hidden', ids.length < 2);
+    $('viewerNext').classList.toggle('hidden', ids.length < 2);
+    if (!$('imageViewer').open) $('imageViewer').showModal();
+  }
+  function closeViewer() { $('imageViewer').close(); $('viewerImg').removeAttribute('src'); }
 
   function renderRemindFields(note) {
     const has = !!note.remind;
@@ -422,6 +565,62 @@
   $('noteProject').onchange = (e) => { updateCurrent({ projectId: e.target.value }); $('projectDot').style.background = projectColor(e.target.value); };
   $('editorForm').onsubmit = (e) => e.preventDefault();
 
+  // paste a picture (screenshot, copied image) anywhere in the open note
+  $('editorForm').addEventListener('paste', (e) => {
+    const dt = e.clipboardData;
+    if (!dt) return;
+    const files = [...dt.items].filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile());
+    // copying from Excel/Word puts both text and a picture on the clipboard: keep the text in that case
+    if (!files.length || dt.types.includes('text/plain')) return;
+    e.preventDefault();
+    addImages(files);
+  });
+  // drag & drop picture files onto the note
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  let dragDepth = 0;
+  $('editorForm').addEventListener('dragenter', (e) => { if (hasFiles(e)) { dragDepth++; $('editorForm').classList.add('dropping'); } });
+  $('editorForm').addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; $('editorForm').classList.remove('dropping'); } });
+  $('editorForm').addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  $('editorForm').addEventListener('drop', (e) => {
+    dragDepth = 0;
+    $('editorForm').classList.remove('dropping');
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    addImages(e.dataTransfer.files);
+  });
+  $('imageInput').onchange = (e) => { addImages(e.target.files); e.target.value = ''; };
+  $('noteImages').onclick = (e) => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    if (!note) return;
+    const del = e.target.closest('[data-del]');
+    if (del) { e.stopPropagation(); removeImage(note, Number(del.dataset.del)); return; }
+    const t = e.target.closest('[data-img]');
+    if (t) openViewer(Number(t.dataset.img));
+  };
+  $('viewerPrev').onclick = () => openViewer(viewerIndex - 1);
+  $('viewerNext').onclick = () => openViewer(viewerIndex + 1);
+  $('viewerClose').onclick = closeViewer;
+  $('imageViewer').addEventListener('click', (e) => { if (e.target === $('imageViewer')) closeViewer(); });
+  $('imageViewer').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') openViewer(viewerIndex - 1);
+    if (e.key === 'ArrowRight') openViewer(viewerIndex + 1);
+  });
+  $('viewerDelete').onclick = () => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    if (note) { closeViewer(); removeImage(note, viewerIndex); }
+  };
+  $('viewerDownload').onclick = async () => {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    const id = note?.images?.[viewerIndex];
+    const blob = id && await imgGet(id);
+    if (!blob) return;
+    const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    const a = document.createElement('a');
+    a.href = imgUrls.get(id) || URL.createObjectURL(blob);
+    a.download = `${(note.title || 'note').replace(/[\\/:*?"<>|]/g, '_')}-${viewerIndex + 1}.${ext}`;
+    a.click();
+  };
+
   $('deleteNoteBtn').onclick = async () => {
     const note = db.notes.find((n) => n.id === state.selectedId);
     const yes = await modal({
@@ -430,6 +629,7 @@
       ok: 'ลบโน้ต', tone: 'danger', danger: true,
     });
     if (!yes) return;
+    (note?.images || []).forEach(forgetImage);
     db.notes = db.notes.filter((n) => n.id !== state.selectedId);
     state.selectedId = null;
     save();
@@ -455,14 +655,20 @@
   };
 
   // backup / restore
-  $('exportBtn').onclick = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  $('exportBtn').onclick = async () => {
+    // pictures are embedded in the backup file so a restore brings them back too
+    const images = {};
+    for (const id of db.notes.flatMap((n) => n.images || [])) {
+      try { const b = await imgGet(id); if (b) images[id] = await blobToDataURL(b); } catch (_) { /* skip missing */ }
+    }
+    const nImages = Object.keys(images).length;
+    const blob = new Blob([JSON.stringify(nImages ? { ...db, images } : db, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `daily-notes-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    notify({ title: 'ดาวน์โหลดไฟล์สำรองแล้ว', sub: `${db.notes.length} โน้ต · ${db.projects.length} โปรเจกต์`, tone: 'ok' });
+    notify({ title: 'ดาวน์โหลดไฟล์สำรองแล้ว', sub: `${db.notes.length} โน้ต · ${db.projects.length} โปรเจกต์${nImages ? ` · ${nImages} รูป` : ''}`, tone: 'ok' });
   };
   $('importInput').onchange = async (e) => {
     const file = e.target.files[0];
@@ -477,6 +683,10 @@
         ok: 'นำเข้า', tone: 'warn',
       });
       if (!yes) return;
+      for (const [id, url] of Object.entries(data.images || {})) {
+        try { await imgPut(id, await dataURLToBlob(url)); imgUrls.delete(id); } catch (_) { /* skip broken image */ }
+      }
+      delete data.images;
       const merge = (cur, inc) => [...cur.filter((x) => !inc.some((y) => y.id === x.id)), ...inc];
       db = { projects: merge(db.projects, data.projects), notes: merge(db.notes, data.notes) };
       save();
