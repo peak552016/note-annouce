@@ -1,5 +1,5 @@
 // Offline support: cache the app shell. Notes live in localStorage and pictures in IndexedDB, never here.
-const CACHE = 'daily-notes-v5';
+const CACHE = 'daily-notes-v6';
 const SHELL = new URL('./', self.location).href;
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 

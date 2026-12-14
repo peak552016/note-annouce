@@ -27,6 +27,13 @@
     const [y, m, d] = date.split('-').map(Number);
     return `${d} ${TH_MONTHS[m - 1].slice(0, 3)}${y === new Date().getFullYear() ? '' : ` ${y + 543}`} ${time} น.`;
   };
+  // pending tasks: note.tasks = [{ id, text, done: bool, doneAt: ms|null, createdAt: ms }]
+  const openTasks = (n) => (n.tasks || []).filter((t) => !t.done);
+  const daysAgo = (iso) => Math.round((Date.parse(todayISO()) - Date.parse(iso)) / 864e5);
+  const shortDate = (iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${d} ${TH_MONTHS[m - 1].slice(0, 3)}${y === new Date().getFullYear() ? '' : ` ${y + 543}`}`;
+  };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- data ----------
@@ -110,7 +117,8 @@
 
   // ---------- UI state ----------
   const state = {
-    view: 'all',        // all | today | calendar | project
+    view: 'all',        // all | today | reminders | tasks | calendar | project
+    showDone: false,    // tasks view: also list finished tasks
     projectId: null,    // when view === 'project'
     date: null,         // optional date filter (from calendar click)
     query: '',
@@ -140,6 +148,7 @@
     const due = pending.filter(isDue).length;
     $('countRemind').textContent = due || pending.length || '';
     $('countRemind').classList.toggle('alert', !!due);
+    $('countTasks').textContent = db.notes.reduce((s, n) => s + openTasks(n).length, 0) || '';
     document.querySelectorAll('.nav-item[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === state.view);
     });
@@ -162,7 +171,7 @@
       if (state.view === 'reminders' && !n.remind) return false;
       if (state.view === 'project' && n.projectId !== state.projectId) return false;
       if (state.date && n.date !== state.date) return false;
-      if (q && !(`${n.title}\n${n.body}\n${projectName(n.projectId)}`.toLowerCase().includes(q))) return false;
+      if (q && !(`${n.title}\n${n.body}\n${projectName(n.projectId)}\n${(n.tasks || []).map((t) => t.text).join('\n')}`.toLowerCase().includes(q))) return false;
       return true;
     }).sort(state.view === 'reminders'
       ? (a, b) => (a.remind.done - b.remind.done) || a.remind.at.localeCompare(b.remind.at)
@@ -182,7 +191,71 @@
     return `<span class="remind-badge ${cls}">${icon('bell')} ${esc(fmtRemind(n.remind.at))}</span>`;
   }
 
+  function taskBadge(n) {
+    const total = n.tasks?.length;
+    if (!total) return '';
+    const open = openTasks(n).length;
+    return open
+      ? `<span class="task-badge" title="งานค้าง ${open} จาก ${total} งาน">${icon('tasks')} ค้าง ${open}/${total}</span>`
+      : `<span class="task-badge done" title="ทำครบแล้ว">${icon('check')} ${total}/${total}</span>`;
+  }
+
+  // "งานค้าง" view: every task across all notes, grouped by project, oldest first
+  function renderTaskList() {
+    const q = state.query.trim().toLowerCase();
+    const rows = [];
+    let doneCount = 0;
+    for (const n of db.notes) {
+      for (const t of n.tasks || []) {
+        if (t.done) doneCount++;
+        if (t.done && !state.showDone) continue;
+        if (q && !`${t.text}\n${n.title}\n${projectName(n.projectId)}`.toLowerCase().includes(q)) continue;
+        rows.push({ n, t });
+      }
+    }
+    const order = [...db.projects.map((p) => p.id), NONE];
+    const rank = (pid) => { const i = order.indexOf(pid || NONE); return i < 0 ? order.length : i; };
+    rows.sort((a, b) => (rank(a.n.projectId) - rank(b.n.projectId)) || (a.t.done - b.t.done) ||
+      a.n.date.localeCompare(b.n.date) || (a.t.createdAt || 0) - (b.t.createdAt || 0));
+    const open = rows.filter((r) => !r.t.done).length;
+
+    $('listTitle').innerHTML = `งานค้าง <span class="sub">${open} รายการ</span>` +
+      (doneCount ? `<button class="ghost small clear" id="toggleDone">${state.showDone ? 'ซ่อน' : 'แสดง'}ที่เสร็จแล้ว (${doneCount})</button>` : '');
+
+    if (!rows.length) {
+      const msg = q ? `ไม่พบงานที่ตรงกับ “${esc(state.query)}”`
+        : 'ไม่มีงานค้าง 🎉<br>เปิดโน้ตแล้วพิมพ์ในช่อง <b>เพิ่มงานค้าง</b>';
+      $('noteList').innerHTML = `<div class="empty-list">${icon('tasks')}<div>${msg}</div></div>`;
+      lastListKey = null;
+      return;
+    }
+    let html = '';
+    let lastGroup = null;
+    rows.forEach(({ n, t }, i) => {
+      const pid = n.projectId || NONE;
+      if (pid !== lastGroup) {
+        const c = rows.filter((r) => (r.n.projectId || NONE) === pid && !r.t.done).length;
+        html += `<div class="date-header task-group"><span class="dot" style="background:${esc(projectColor(pid))}"></span>${esc(projectName(pid))}${c ? ` · ค้าง ${c}` : ''}</div>`;
+        lastGroup = pid;
+      }
+      const age = daysAgo(n.date);
+      const ageTxt = t.done ? `✓ เสร็จ${t.doneAt ? ` ${shortDate(toISO(new Date(t.doneAt)))}` : ''}`
+        : age > 0 ? `ค้าง ${age} วัน` : age === 0 ? 'วันนี้' : `อีก ${-age} วัน`;
+      const ageCls = t.done ? 'done' : age >= 7 ? 'old' : age >= 3 ? 'warn' : '';
+      html += `<div class="note-item task-item${t.done ? ' done' : ''}${n.id === state.selectedId ? ' active' : ''}" data-note="${n.id}" style="--pc:${esc(projectColor(n.projectId))};animation-delay:${Math.min(i, 12) * 20}ms">
+        <label class="chk" title="${t.done ? 'ยังไม่เสร็จ' : 'ทำเสร็จแล้ว'}"><input type="checkbox" data-task="${t.id}" data-tnote="${n.id}"${t.done ? ' checked' : ''}><span>${icon('check')}</span></label>
+        <div class="tx"><div class="t">${esc(t.text || 'ไม่มีชื่องาน')}</div>
+        <div class="p">${esc(n.title || 'ไม่มีหัวข้อ')} · ${esc(shortDate(n.date))} <span class="age ${ageCls}">${esc(ageTxt)}</span></div></div>
+      </div>`;
+    });
+    const key = ['tasks', state.query, state.showDone].join('|');
+    $('noteList').classList.toggle('animate', key !== lastListKey);
+    lastListKey = key;
+    $('noteList').innerHTML = html;
+  }
+
   function renderList() {
+    if (state.view === 'tasks') { renderTaskList(); return; }
     const titles = { all: 'โน้ตทั้งหมด', today: 'วันนี้', reminders: 'การเตือน' };
     let title = titles[state.view] || '';
     if (state.view === 'project') {
@@ -213,7 +286,7 @@
       html += `<div class="note-item${n.id === state.selectedId ? ' active' : ''}" data-note="${n.id}" style="--pc:${esc(projectColor(n.projectId))};animation-delay:${Math.min(i, 12) * 20}ms">
         <div class="t">${esc(n.title || 'ไม่มีหัวข้อ')}</div>
         <div class="p">${esc(preview)}</div>
-        <div class="meta"><span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}${n.images?.length ? `<span class="img-badge">${icon('image')} ${n.images.length}</span>` : ''}</div>
+        <div class="meta"><span class="tag"><span class="dot" style="background:${esc(projectColor(n.projectId))}"></span>${esc(projectName(n.projectId))}</span>${remindBadge(n)}${taskBadge(n)}${n.images?.length ? `<span class="img-badge">${icon('image')} ${n.images.length}</span>` : ''}</div>
       </div>`;
     });
     // animate cards only when the list itself changes (not on every keystroke while editing)
@@ -242,9 +315,55 @@
       $('saveState').classList.remove('save-ok');
       renderImages(note);
     }
+    // redraw the checklist unless the user is typing in one of its rows
+    if (form.dataset.tasksFor !== note.id || !$('taskList').contains(document.activeElement)) { form.dataset.tasksFor = note.id; renderTasks(note); }
     $('noteProject').value = note.projectId || NONE;
     $('projectDot').style.background = projectColor(note.projectId);
     renderRemindFields(note);
+  }
+
+  // checklist of pending tasks inside the open note
+  function renderTasks(note) {
+    const tasks = note.tasks || [];
+    const open = openTasks(note).length;
+    $('taskCount').textContent = tasks.length ? (open ? `ค้าง ${open} / ${tasks.length}` : `✓ ครบ ${tasks.length} งาน`) : '';
+    $('taskCount').classList.toggle('all-done', !!tasks.length && !open);
+    $('taskList').innerHTML = tasks.map((t) => `<div class="task${t.done ? ' done' : ''}" data-id="${t.id}">
+      <label class="chk" title="${t.done ? 'ยังไม่เสร็จ' : 'ทำเสร็จแล้ว'}"><input type="checkbox"${t.done ? ' checked' : ''}><span>${icon('check')}</span></label>
+      <input class="task-text" value="${esc(t.text)}" maxlength="300" aria-label="ชื่องาน">
+      <button type="button" class="icon-btn sm del" title="ลบงานนี้">${icon('x')}</button>
+    </div>`).join('');
+  }
+
+  // change one task (done / text) or remove it (patch === null), then refresh what shows it
+  function changeTask(noteId, taskId, patch, { rerenderEditor = true } = {}) {
+    const note = db.notes.find((n) => n.id === noteId);
+    const t = note?.tasks?.find((x) => x.id === taskId);
+    if (!t) return;
+    if (patch === null) note.tasks = note.tasks.filter((x) => x !== t);
+    else {
+      if ('done' in patch && patch.done !== t.done) patch.doneAt = patch.done ? Date.now() : null;
+      Object.assign(t, patch);
+    }
+    note.updatedAt = Date.now();
+    save();
+    renderNav();
+    if (state.view === 'calendar') renderCalendar(); else renderList();
+    if (rerenderEditor && note.id === state.selectedId) renderTasks(note);
+  }
+
+  function addTask(text) {
+    const note = db.notes.find((n) => n.id === state.selectedId);
+    text = text.trim();
+    if (!note || !text) return;
+    (note.tasks ||= []).push({ id: uid(), text, done: false, doneAt: null, createdAt: Date.now() });
+    note.updatedAt = Date.now();
+    save();
+    renderNav();
+    renderList();
+    renderTasks(note);
+    $('saveState').textContent = '✓ เพิ่มงานค้างแล้ว';
+    $('saveState').classList.add('save-ok');
   }
 
   async function renderImages(note) {
@@ -371,10 +490,12 @@
       const remindChips = reminds.slice(0, 2).map((n) =>
         `<div class="chip remind${n.remind.done ? ' done' : ''}" data-note="${n.id}" title="${esc(n.title)}">⏰ ${esc(n.remind.at.slice(11))} ${esc(n.title || 'ไม่มีหัวข้อ')}</div>`).join('') +
         (reminds.length > 2 ? `<div class="muted">⏰ +${reminds.length - 2}</div>` : '');
+      const pending = notes.reduce((s, n) => s + openTasks(n).length, 0);
+      const taskChip = pending ? `<div class="chip task" title="งานค้าง ${pending} งาน">☐ ค้าง ${pending}</div>` : '';
       const heat = notes.length ? `heat-${Math.min(notes.length, 3)}` : '';
       const cls = ['cal-day', heat, d.getMonth() !== m ? 'other' : '', iso === today ? 'today' : ''].join(' ');
       html += `<div class="${cls}" data-date="${iso}">
-        <div class="num"><span class="d">${d.getDate()}</span>${notes.length ? `<span class="n">${notes.length} โน้ต</span>` : `<span class="add">${icon('plus')}</span>`}</div>${remindChips}${chips}</div>`;
+        <div class="num"><span class="d">${d.getDate()}</span>${notes.length ? `<span class="n">${notes.length} โน้ต</span>` : `<span class="add">${icon('plus')}</span>`}</div>${remindChips}${taskChip}${chips}</div>`;
     }
     $('calGrid').innerHTML = html;
 
@@ -384,11 +505,13 @@
     const counts = {};
     for (const n of monthNotes) counts[n.projectId || NONE] = (counts[n.projectId || NONE] || 0) + 1;
     const days = new Set(monthNotes.map((n) => n.date)).size;
+    const monthTasks = monthNotes.reduce((s, n) => s + openTasks(n).length, 0);
     const monthReminds = db.notes.filter((n) => n.remind && n.remind.at.startsWith(prefix) && !n.remind.done).length;
     $('calSummary').innerHTML =
       `<div class="stat-card"><b>${monthNotes.length}</b><span>โน้ตเดือนนี้</span></div>
        <div class="stat-card"><b>${days}</b><span>วันที่จดโน้ต</span></div>
-       <div class="stat-card"><b>${monthReminds}</b><span>การเตือนที่ค้างอยู่</span></div>` +
+       <div class="stat-card"><b>${monthReminds}</b><span>การเตือนที่ค้างอยู่</span></div>
+       <button type="button" class="stat-card link" id="calTasks" title="ดูงานค้างทั้งหมด"><b>${monthTasks}</b><span>งานค้างของเดือนนี้</span></button>` +
       (monthNotes.length ? '<span class="sep"></span>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([pid, c]) =>
         `<span class="tag"><span class="dot" style="background:${esc(projectColor(pid))}"></span>${esc(projectName(pid))} · ${c}</span>`).join('') : '');
   }
@@ -546,9 +669,45 @@
     notify({ title: 'ลบโปรเจกต์แล้ว', sub: p.name, tone: 'ok' });
   };
 
+  $('calSummary').onclick = (e) => {
+    if (e.target.closest('#calTasks')) { state.view = 'tasks'; state.projectId = null; state.date = null; render(); }
+  };
+
+  // tasks inside the editor
+  $('taskInput').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTask(e.target.value); e.target.value = ''; }
+  };
+  $('taskInput').onblur = (e) => { if (e.target.value.trim()) { addTask(e.target.value); e.target.value = ''; } };
+  const taskIdOf = (el) => el.closest('.task')?.dataset.id;
+  $('taskList').onchange = (e) => {
+    const id = taskIdOf(e.target);
+    if (!id) return;
+    if (e.target.type === 'checkbox') changeTask(state.selectedId, id, { done: e.target.checked });
+    else if (e.target.classList.contains('task-text') && !e.target.value.trim()) changeTask(state.selectedId, id, null); // emptied: remove
+  };
+  $('taskList').oninput = (e) => {
+    if (!e.target.classList.contains('task-text')) return;
+    const text = e.target.value;
+    if (text.trim()) changeTask(state.selectedId, taskIdOf(e.target), { text }, { rerenderEditor: false });
+  };
+  $('taskList').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.target.classList.contains('task-text')) { e.preventDefault(); $('taskInput').focus(); }
+  };
+  $('taskList').onclick = (e) => {
+    const del = e.target.closest('.del');
+    if (del) changeTask(state.selectedId, taskIdOf(del), null);
+  };
+
+  // tick a task straight from the "งานค้าง" list
+  $('noteList').onchange = (e) => {
+    const cb = e.target.closest('[data-task]');
+    if (cb) changeTask(cb.dataset.tnote, cb.dataset.task, { done: cb.checked });
+  };
+
   $('search').oninput = (e) => { state.query = e.target.value; renderList(); };
 
   $('noteList').onclick = (e) => {
+    if (e.target.closest('.chk')) return; // handled by onchange
     const item = e.target.closest('[data-note]');
     if (!item) return;
     state.selectedId = item.dataset.note;
@@ -557,6 +716,7 @@
   };
   $('listTitle').onclick = (e) => {
     if (e.target.closest('#clearDate')) { state.date = null; renderList(); }
+    if (e.target.closest('#toggleDone')) { state.showDone = !state.showDone; renderList(); }
   };
 
   $('noteTitle').oninput = (e) => updateCurrent({ title: e.target.value });
@@ -668,7 +828,8 @@
     a.download = `daily-notes-backup-${todayISO()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    notify({ title: 'ดาวน์โหลดไฟล์สำรองแล้ว', sub: `${db.notes.length} โน้ต · ${db.projects.length} โปรเจกต์${nImages ? ` · ${nImages} รูป` : ''}`, tone: 'ok' });
+    const nTasks = db.notes.reduce((s, n) => s + (n.tasks?.length || 0), 0);
+    notify({ title: 'ดาวน์โหลดไฟล์สำรองแล้ว', sub: `${db.notes.length} โน้ต · ${db.projects.length} โปรเจกต์${nTasks ? ` · ${nTasks} งาน` : ''}${nImages ? ` · ${nImages} รูป` : ''}`, tone: 'ok' });
   };
   $('importInput').onchange = async (e) => {
     const file = e.target.files[0];
