@@ -327,3 +327,56 @@ dialog.viewer[open] { display: flex; animation: pop .22s var(--ease); }
 dialog.viewer::backdrop { background: rgba(8,10,16,.82); backdrop-filter: blur(6px); }
 dialog.viewer img { max-width: 94vw; max-height: calc(94vh - 56px); object-fit: contain; border-radius: 12px; box-shadow: var(--shadow-lg); background: var(--surface); }
 .viewer-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 14px; padding: 6px 8px 6px 14px; min-width: min(460px, 94vw); }
+
+/* ============ Pending tasks (งานค้าง) ============ */
+.task-box { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; max-height: 40%; min-height: 0; }
+.task-head { display: flex; align-items: center; gap: 8px; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.task-head .ic { width: 15px; height: 15px; }
+.task-count { font-weight: 500; font-size: .74rem; padding: 1px 8px; border-radius: 999px; background: rgba(245,165,36,.15); color: #c47f0a; }
+[data-theme="dark"] .task-count { color: #f5c46a; }
+.task-count.all-done { background: rgba(47,191,113,.14); color: var(--ok); }
+.task-count:empty { display: none; }
+.task-list { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.task { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px; transition: background .15s; }
+.task:hover, .task:focus-within { background: var(--surface-2); }
+.task-text { flex: 1; min-width: 0; background: none; border: 0; outline: none; padding: 4px 0; font-size: .95rem; }
+.task.done .task-text { text-decoration: line-through; color: var(--muted); }
+.task .del { opacity: 0; border: 0; background: none; }
+.task:hover .del, .task:focus-within .del { opacity: 1; }
+.task .del:hover { color: var(--danger); }
+.task-add { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; color: var(--muted); cursor: text; }
+.task-add .ic { width: 16px; height: 16px; margin: 0 2px; }
+.task-add input { flex: 1; background: none; border: 0; outline: none; padding: 4px 0; font-size: .92rem; }
+.task-add:focus-within { background: var(--surface-2); color: var(--accent); }
+.task-add input::placeholder { color: var(--muted); opacity: .8; }
+
+/* round checkbox used by tasks */
+.chk { flex: none; display: inline-grid; place-items: center; cursor: pointer; }
+.chk input { position: absolute; opacity: 0; width: 0; height: 0; }
+.chk span { width: 20px; height: 20px; border-radius: 7px; border: 2px solid var(--border-strong); display: grid; place-items: center; color: transparent; transition: background .15s, border-color .15s, color .15s; }
+.chk span .ic { width: 13px; height: 13px; stroke-width: 3.2; }
+.chk:hover span { border-color: var(--ok); }
+.chk input:checked + span { background: var(--ok); border-color: var(--ok); color: #fff; }
+.chk input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* list badge + "งานค้าง" view */
+.task-badge { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; padding: 3px 9px; border-radius: 999px; background: rgba(245,165,36,.15); color: #c47f0a; }
+[data-theme="dark"] .task-badge { color: #f5c46a; }
+.task-badge.done { background: rgba(47,191,113,.14); color: var(--ok); }
+.task-badge .ic { width: 12px; height: 12px; }
+.task-group { display: flex; align-items: center; gap: 7px; }
+.task-item { display: flex; align-items: flex-start; gap: 10px; }
+.task-item .chk { margin-top: 1px; }
+.task-item .tx { flex: 1; min-width: 0; }
+.task-item .t { font-weight: 500; white-space: normal; }
+.task-item.done .t { text-decoration: line-through; color: var(--muted); }
+.task-item .age { margin-left: 4px; font-size: .74rem; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); }
+.task-item .age.warn { background: rgba(245,165,36,.15); color: #c47f0a; }
+[data-theme="dark"] .task-item .age.warn { color: #f5c46a; }
+.task-item .age.old { background: rgba(239,91,91,.14); color: var(--danger); font-weight: 600; }
+.task-item .age.done { color: var(--ok); background: rgba(47,191,113,.12); }
+
+/* calendar */
+.chip.task { background: rgba(245,165,36,.12); border-left: 3px solid var(--warn); font-weight: 600; }
+.stat-card.link { cursor: pointer; text-align: left; color: inherit; font: inherit; transition: border-color .15s, transform .15s var(--ease); }
+.stat-card.link:hover { border-color: var(--warn); transform: translateY(-1px); }

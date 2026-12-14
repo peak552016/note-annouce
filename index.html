@@ -38,6 +38,7 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   </svg>
 
@@ -63,6 +64,7 @@
         <button class="nav-item" data-view="all"><svg class="ic"><use href="#i-notes"/></svg> โน้ตทั้งหมด <span class="count" id="countAll"></span></button>
         <button class="nav-item" data-view="today"><svg class="ic"><use href="#i-sun"/></svg> วันนี้ <span class="count" id="countToday"></span></button>
         <button class="nav-item" data-view="reminders"><svg class="ic"><use href="#i-bell"/></svg> การเตือน <span class="count" id="countRemind"></span></button>
+        <button class="nav-item" data-view="tasks"><svg class="ic"><use href="#i-tasks"/></svg> งานค้าง <span class="count" id="countTasks"></span></button>
         <button class="nav-item" data-view="calendar"><svg class="ic"><use href="#i-cal"/></svg> ปฏิทิน</button>
       </nav>
 
@@ -116,6 +118,11 @@
           <button type="button" id="icsBtn" class="ghost small" title="ดาวน์โหลดไฟล์ .ics เพื่อเพิ่มลงปฏิทินของเครื่อง (Outlook / Windows Calendar / iPhone)"><svg class="ic"><use href="#i-cal"/></svg> เพิ่มลงปฏิทินเครื่อง</button>
           <button type="button" id="clearRemindBtn" class="icon-btn sm" title="ยกเลิกเตือน"><svg class="ic"><use href="#i-x"/></svg></button>
           <div id="notifyHint" class="hint"></div>
+        </div>
+        <div id="taskBox" class="task-box">
+          <div class="task-head"><svg class="ic"><use href="#i-tasks"/></svg> งานค้าง <span id="taskCount" class="task-count"></span></div>
+          <div id="taskList" class="task-list"></div>
+          <label class="task-add"><svg class="ic"><use href="#i-plus"/></svg><input id="taskInput" placeholder="เพิ่มงานค้าง แล้วกด Enter" maxlength="300"></label>
         </div>
         <textarea id="noteBody" placeholder="วันนี้ทำอะไรไปบ้าง... (วางรูปด้วย Ctrl+V หรือลากรูปมาวางได้)"></textarea>
         <div id="noteImages" class="note-images hidden"></div>
